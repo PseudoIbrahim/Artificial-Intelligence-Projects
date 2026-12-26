@@ -1,14 +1,18 @@
 DIABETES AI & PATIENT HISTORY SYSTEM — ENHANCED VERSION
 
 WHAT IS INCLUDED
-- Streamlit interface with six pages.
-- Patient registration, with an optional one-click generator for 6 clearly labelled fictional demo patients, each with 3 synthetic dated checkups (18 checkups total).
+- Modern colourful Streamlit interface (no emojis).
+- Overview dashboard and dataset insights.
+- Patient directory with search.
+- One-click generation of 6 clearly labelled fictional demo patients, each with 3 synthetic dated checkups (18 checkups total).
+- Patient registration.
 - Multiple dated checkups per patient.
 - Patient history with glucose, HbA1c and BMI trend charts.
 - AI prediction comparison using KNN and Logistic Regression.
 - Stratified 5-fold Cross-Validation for both models.
 - Separate holdout-test metrics.
 - Genetic Algorithm feature selection.
+- CSV export for patient directory, checkups and training data.
 - Local SQLite database.
 
 IMPORTANT
@@ -23,11 +27,11 @@ RUN IN PYCHARM (WINDOWS)
 2. Open the extracted Diabetes_AI_Project_Enhanced folder in PyCharm.
 3. Open the PyCharm Terminal.
 4. Create a virtual environment:
-   python -m venv .venv
+   python -m venv venv
 5. Activate it in PowerShell:
-   .\.venv\Scripts\Activate.ps1
+   .\venv\Scripts\Activate.ps1
    If PowerShell blocks activation, use Command Prompt terminal and run:
-   .venv\Scripts\activate.bat
+   venv\Scripts\activate.bat
 6. Install dependencies:
    python -m pip install -r requirements.txt
 7. Start the app:

@@ -81,6 +81,13 @@ div[data-testid="stAlert"] { border-radius: 12px; }
     color: #2864DC; text-transform: uppercase; letter-spacing: 1.6px;
     font-size: 11px; font-weight: 800; margin-bottom: 5px;
 }
+.hero {
+    background: linear-gradient(115deg, #142B4A 0%, #2457A6 62%, #0D9488 100%);
+    color: white; border-radius: 20px; padding: 28px 30px;
+    margin-bottom: 22px; box-shadow: 0 12px 28px rgba(20,43,74,.14);
+}
+.hero h1 { color: white; margin: 0 0 8px 0; font-size: 31px; }
+.hero p { color: #E4EEFF; margin: 0; font-size: 15px; }
 .small-note { color: #64748B; font-size: 12px; }
 </style>
 """, unsafe_allow_html=True)
@@ -107,6 +114,12 @@ def page_header(kicker, title, subtitle=None):
     st.title(title)
     if subtitle:
         st.caption(subtitle)
+
+def hero(title, subtitle):
+    st.markdown(
+        f'<div class="hero"><h1>{title}</h1><p>{subtitle}</p></div>',
+        unsafe_allow_html=True
+    )
 
 def get_patient_labels(patients):
     return {
@@ -197,8 +210,9 @@ st.sidebar.markdown(
     "</div>", unsafe_allow_html=True
 )
 pages = [
-    "Register Patient", "Record Checkup", "Patient History",
-    "AI Prediction", "Model Performance", "Genetic Feature Selection"
+    "Overview", "Patient Directory", "Register Patient", "Record Checkup",
+    "Patient History", "AI Prediction", "Model Performance",
+    "Genetic Feature Selection", "Dataset Explorer", "Export Center"
 ]
 page = st.sidebar.radio("WORKSPACE", pages, label_visibility="visible")
 st.sidebar.markdown("---")
@@ -213,18 +227,100 @@ except Exception as e:
 
 patients = get_patients()
 
-# ----------------------------- REGISTER PATIENT -----------------------------
-if page == "Register Patient":
-    page_header("PATIENT MANAGEMENT", "Register a Patient", "Create a local patient profile before adding medical checkups.")
+# ----------------------------- OVERVIEW -----------------------------
+if page == "Overview":
+    hero("Diabetes Risk Analytics", "A patient-history workspace with machine-learning demonstrations and model evaluation.")
+    total_checkups = 0
+    for pid in patients["patient_id"].tolist() if not patients.empty else []:
+        total_checkups += len(get_checkups(int(pid)))
+    positive = int(data["diabetes"].sum())
+    negative = int((data["diabetes"] == 0).sum())
+    a, b, c, d = st.columns(4)
+    a.metric("Training records", f"{len(data):,}")
+    b.metric("Registered patients", f"{len(patients):,}")
+    c.metric("Recorded checkups", f"{total_checkups:,}")
+    d.metric("Diabetes-positive records", f"{positive:,}", f"{positive/len(data):.1%} of dataset")
+    left, right = st.columns([1.25, 1])
+    with left:
+        st.subheader("Training dataset distribution")
+        distribution = pd.DataFrame({
+            "Class": ["No diabetes", "Diabetes"],
+            "Records": [negative, positive]
+        })
+        chart_bar(distribution, "Class", "Records", "Target class balance", "#2864DC")
+    with right:
+        st.subheader("Project components")
+        st.markdown("""
+        - **KNN:** similarity-based classification
+        - **Logistic Regression:** probability-based classification
+        - **Cross-Validation:** repeated model evaluation
+        - **Genetic Algorithm:** feature-subset optimization
+        """)
+        st.info("The public CSV is used to train and evaluate models. Registered patient records and checkups are stored separately in the local SQLite database.")
+    st.subheader("Recent patient registrations")
+    if patients.empty:
+        st.info("No patients have been registered yet.")
+    else:
+        st.dataframe(patients.sort_values("created_at", ascending=False).head(5),
+                     use_container_width=True, hide_index=True)
+    st.warning("This is an educational software demonstration. Model probabilities are not clinically validated risk estimates.")
+
+# ----------------------------- PATIENT DIRECTORY -----------------------------
+elif page == "Patient Directory":
+    page_header("PATIENT MANAGEMENT", "Patient Directory", "Search and review locally registered patient profiles.")
+    patients = get_patients()
+    st.info("Demo records help you explore the system. They use fictional patient names and synthetic checkup dates/measurements; they are not real medical records.")
     has_demo_records = (not patients.empty and patients["full_name"].astype(str).str.startswith("Demo Patient ").any())
-    with st.expander("Demo data (optional)", expanded=False):
-        st.caption("Creates 6 clearly labelled fictional patients, each with 3 synthetic dated checkups. These are not real medical records.")
-        if st.button("Generate 6 demo patients", disabled=has_demo_records):
-            if generate_demo_patient_records():
-                st.success("Created 6 demo patients with 3 synthetic checkups each.")
+    demo_col1, demo_col2 = st.columns([1, 2])
+    with demo_col1:
+        if st.button("Generate 6 demo patients", disabled=has_demo_records, use_container_width=True):
+            count = generate_demo_patient_records()
+            if count:
+                st.success(f"Created {count} demo patient profiles, each with 3 synthetic checkups.")
+            else:
+                st.warning("Demo patient records already exist. No duplicate records were added.")
             st.rerun()
+    with demo_col2:
         if has_demo_records:
-            st.caption("Demo records already exist in the local database.")
+            st.caption("Demo records have already been generated in this local database. They will remain available when you reopen the app.")
+        else:
+            st.caption("Select the button to populate the directory with 6 sample profiles and 18 dated checkups.")
+    if patients.empty:
+        st.info("No patient profiles are available yet. Generate demo records or register a patient manually.")
+    else:
+        query = st.text_input("Search by patient name, phone number or patient ID")
+        view = patients.copy()
+        if query.strip():
+            q = query.strip().lower()
+            mask = (
+                view["full_name"].astype(str).str.lower().str.contains(q, na=False)
+                | view["phone"].astype(str).str.lower().str.contains(q, na=False)
+                | view["patient_id"].astype(str).str.contains(q, na=False)
+            )
+            view = view[mask]
+        st.caption(f"{len(view)} matching patient profile(s)")
+        st.dataframe(view, use_container_width=True, hide_index=True)
+        if not view.empty:
+            labels = get_patient_labels(view)
+            selected = st.selectbox("Open patient profile", list(labels))
+            pid = labels[selected]
+            profile = view[view["patient_id"] == pid].iloc[0]
+            history = get_checkups(pid)
+            x1, x2, x3 = st.columns(3)
+            x1.metric("Patient ID", str(pid))
+            x2.metric("Total checkups", len(history))
+            x3.metric("Last checkup", str(history["checkup_date"].max()) if not history.empty else "No checkup")
+            if not history.empty:
+                st.subheader("Latest recorded measurements")
+                latest = history.sort_values(["checkup_date", "checkup_id"]).iloc[-1]
+                m1, m2, m3 = st.columns(3)
+                m1.metric("Blood glucose", f"{latest['blood_glucose_level']:.1f}")
+                m2.metric("HbA1c", f"{latest['HbA1c_level']:.1f}")
+                m3.metric("BMI", f"{latest['bmi']:.1f}")
+
+# ----------------------------- REGISTER PATIENT -----------------------------
+elif page == "Register Patient":
+    page_header("PATIENT MANAGEMENT", "Register a Patient", "Create a local patient profile before adding medical checkups.")
     with st.form("patient_form", clear_on_submit=True):
         col1, col2 = st.columns(2)
         with col1:
@@ -416,3 +512,57 @@ elif page == "Genetic Feature Selection":
     st.dataframe(history_df, use_container_width=True, hide_index=True)
     st.line_chart(history_df.set_index("Generation")["Best CV ROC-AUC"])
 
+# ----------------------------- DATASET EXPLORER -----------------------------
+elif page == "Dataset Explorer":
+    page_header("DATA INSIGHTS", "Training Dataset Explorer", "Explore the supplied training CSV and its data quality.")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Rows", f"{len(data):,}")
+    c2.metric("Input features", len(FEATURES))
+    c3.metric("Missing cells", f"{int(data.isna().sum().sum()):,}")
+    st.subheader("Filter records")
+    target_choice = st.selectbox("Target class", ["All records", "No diabetes (0)", "Diabetes (1)"])
+    filtered = data.copy()
+    if target_choice == "No diabetes (0)":
+        filtered = filtered[filtered["diabetes"] == 0]
+    elif target_choice == "Diabetes (1)":
+        filtered = filtered[filtered["diabetes"] == 1]
+    st.caption(f"Showing {len(filtered):,} record(s)")
+    st.dataframe(filtered.head(1000), use_container_width=True, hide_index=True)
+    st.caption("The table is limited to the first 1,000 matching records for display.")
+    st.subheader("Numeric feature summary")
+    st.dataframe(data.select_dtypes(include="number").describe().T, use_container_width=True)
+    st.subheader("Missing values by column")
+    missing_df = data.isna().sum().rename("Missing values").reset_index(names="Column")
+    st.dataframe(missing_df, use_container_width=True, hide_index=True)
+
+# ----------------------------- EXPORT CENTER -----------------------------
+elif page == "Export Center":
+    page_header("DATA EXPORT", "Export Center", "Download local patient records and model-training data.")
+    patients = get_patients()
+    if patients.empty:
+        st.info("No patient profiles are available to export yet.")
+    else:
+        st.subheader("Patient directory")
+        st.dataframe(patients, use_container_width=True, hide_index=True)
+        st.download_button("Download patient directory (CSV)",
+                           patients.to_csv(index=False).encode("utf-8"),
+                           file_name="patient_directory.csv", mime="text/csv")
+        checkup_frames = []
+        for pid in patients["patient_id"].tolist():
+            frame = get_checkups(int(pid))
+            if not frame.empty:
+                checkup_frames.append(frame)
+        all_checkups = pd.concat(checkup_frames, ignore_index=True) if checkup_frames else pd.DataFrame()
+        st.subheader("Checkup records")
+        if all_checkups.empty:
+            st.info("No checkups have been recorded yet.")
+        else:
+            st.dataframe(all_checkups, use_container_width=True, hide_index=True)
+            st.download_button("Download all checkups (CSV)",
+                               all_checkups.to_csv(index=False).encode("utf-8"),
+                               file_name="all_patient_checkups.csv", mime="text/csv")
+    st.subheader("Training dataset")
+    st.download_button("Download training dataset (CSV)",
+                       data.to_csv(index=False).encode("utf-8"),
+                       file_name="diabetes_training_dataset.csv", mime="text/csv")
+    st.caption("Exports may contain personal information entered into this local prototype. Store and share them carefully.")
